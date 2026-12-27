@@ -26,7 +26,7 @@ const numeri = () => js(`[...document.querySelectorAll('#live dd')].map(x => x.t
 
 // Discesa simulata al Monte Pora: circa 11 m/s, 3 m di dislivello al secondo.
 let passo = 0;
-const muovi = async sec => { for (let i = 0; i < sec; i++, passo++) { adb('emu', 'geo', 'fix', '10.0950', (45.9000 - passo * 1e-4).toFixed(6), String(1850 - passo * 3), '10', '22'); await dormi(1000); } };
+const muovi = async sec => { for (let i = 0; i < sec; i++, passo++) { adb('emu', 'geo', 'fix', '10.0950', (45.9000 - passo * 1e-4).toFixed(6), String(1850 - passo * 3), '10', '22'); adb('emu', 'sensor', 'set', 'pressure', (1013.25 * (1 - (1850 - passo * 3) / 44330) ** 5.255).toFixed(2)); await dormi(1000); } };
 
 adb('install', '-r', '-g', APK);
 sh('settings put secure location_mode 3'); sh('svc power stayon false'); sh('dumpsys battery unplug');
@@ -48,7 +48,9 @@ assert(spento >= T * 0.7, 'punti persi a schermo spento');
 
 sh('input keyevent KEYCODE_WAKEUP'); sh('wm dismiss-keyguard'); await dormi(4000);
 console.log('riaccesa:', await numeri()); foto('3-riaccesa');
-assert(+await js(`parseInt(document.getElementById('l-disl').textContent)`) > 100, 'dislivello non aggiornato');
+const q = righe().map(r => r.split(',')), giu = (q[0][6] - q.at(-1)[6]); console.log('barometro: scesi', giu, 'm');
+assert(giu > 180, 'il barometro non segue la discesa');
+assert(+await js(`parseInt(document.getElementById('l-disl').textContent)`) > 180, 'dislivello non aggiornato');
 
 // L'app viene tolta dalle recenti: il servizio continua e la riapertura riprende da sola.
 const compito = sh('am stack list').match(new RegExp(`taskId=(\\d+): ${PKG}`))?.[1]; assert(compito, 'attività non trovata');
