@@ -24,6 +24,12 @@ circa(r.distScesa, 6672, 250);
 circa(r.vmax, 12.4, 0.1);
 assert.deepStrictEqual(r.piste, { Direttissima: 3 });
 
+// Un punto ogni 3 secondi, come con il telefono in tasca: stessi risultati.
+// La seggiovia qui corre lungo la pista: il salto istantaneo tra le due, a 3 secondi, sembrerebbe un tratto sciato.
+{ const vicini = punti.map(p => ({ ...p, lon: p.lon > 10.002 ? p.lon - 0.003 : p.lon })), y = Tracciatore.daPunti(vicini, [pista]).riepilogo();
+  for (const o of [0, 1, 2]) { const x = Tracciatore.daPunti(vicini.filter((_, i) => i % 3 === o), [pista]).riepilogo();
+    assert.strictEqual(x.discese, 3); circa(x.dislivello, y.dislivello, 40); circa(x.distScesa, y.distScesa, 250); circa(x.vmax, y.vmax, 0.2); assert.deepStrictEqual(x.piste, y.piste); } }
+
 // Riaprire l'app a metà giornata deve ridare gli stessi numeri.
 const r2 = Tracciatore.daPunti(tr.punti, [pista]).riepilogo();
 assert.strictEqual(r2.discese, 3); circa(r2.dislivello, r.dislivello, 40); circa(r2.dist, r.dist, 60);

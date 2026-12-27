@@ -67,7 +67,7 @@ sh('input keyevent KEYCODE_SLEEP'); await dormi(2000);
 assert(/mWakefulness=(Asleep|Dozing)/.test(sh('dumpsys power')), 'schermo ancora acceso');
 const prima = righe().length, T = 60; await muovi(T);
 const spento = righe().length - prima; console.log('schermo spento:', spento, 'punti in', T, 'secondi');
-assert(spento >= T * 0.7, 'punti persi a schermo spento');
+assert(spento >= T / 3 * 0.7, 'punti persi a schermo spento'); assert(spento <= T / 3 * 1.5, 'troppi punti a schermo spento: la batteria ne risente');
 
 sh('input keyevent KEYCODE_WAKEUP'); sh('wm dismiss-keyguard'); await dormi(4000);
 console.log('riaccesa:', await numeri()); foto('3-riaccesa');
@@ -78,9 +78,10 @@ assert(+await js(`parseInt(document.getElementById('l-disl').textContent)`) > 18
 // L'app viene tolta dalle recenti: il servizio continua e la riapertura riprende da sola.
 const compito = sh('am stack list').match(new RegExp(`taskId=(\\d+): ${PKG}`))?.[1]; assert(compito, 'attività non trovata');
 sh(`am stack remove ${compito}`); await dormi(2000);
-const p2 = righe().length; await muovi(10); console.log('app chiusa:', righe().length - p2, 'punti in 10 secondi'); assert(righe().length - p2 >= 6);
+const p2 = righe().length; await muovi(20); console.log('app chiusa:', righe().length - p2, 'punti in 20 secondi'); assert(righe().length - p2 >= 4);
 sh(`am start -W -n ${PKG}/.MainActivity`); await collega();
 await finche('ripresa', () => js(`!document.getElementById('live').hidden && parseInt(document.getElementById('l-disl').textContent) > 150`));
+const p3 = righe().length; await muovi(10); console.log('di nuovo in vista:', righe().length - p3, 'punti in 10 secondi'); assert(righe().length - p3 >= 6);
 console.log('riaperta:', await numeri()); foto('4-riaperta');
 await js(`window.confirm = () => true; document.getElementById('b-fine').click()`);
 await finche('giornata salvata', () => js(`!!document.querySelector('.giornata svg')`)); foto('5-giornata');

@@ -57,7 +57,7 @@
       // Vale il minore di due letture di fila: una sola lettura impazzita non fa record.
       if (!salto && p.acc <= 20 && v <= VMAX) this.vmax = Math.max(this.vmax, Math.min(v, this.vel));
       this.vel = Math.min(v, VMAX);
-      this._quota(p, salto);
+      this._quota(p, salto, dt);
       this.pista = vicina(this.piste, p);
       if (!fermo) {
         this.dist += d; this.moto += (p.t - this.ancora.t) / 1000;
@@ -72,9 +72,9 @@
       this.ultimo = p;
       return true;
     }
-    _quota(p, salto) {
+    _quota(p, salto, dt) {
       if (p.alt == null) return;
-      const q = this.quota = this.quota == null || salto ? p.alt : this.quota + 0.3 * (p.alt - this.quota);
+      const q = this.quota = this.quota == null || salto ? p.alt : this.quota + (1 - 0.7 ** dt) * (p.alt - this.quota); // smorza in base al tempo, non al numero di punti
       this.qmax = Math.max(this.qmax ?? q, q); this.qmin = Math.min(this.qmin ?? q, q);
       if (salto) { this._chiudi(); this.fase = null; this.hi = this.lo = q; this.tHi = p.t; this.dHi = this.dist; return; }
       if (q >= this.hi) { this.hi = q; if (this.fase !== 'giu') { this.tHi = p.t; this.dHi = this.dist; } }
@@ -110,10 +110,10 @@
   // Il barometro è preciso nei dislivelli ma non sa la quota assoluta; il GPS il contrario.
   // Lo scarto tra i due è una media lunga (15 minuti), che segue anche i cambi di tempo.
   class Fusore {
-    constructor() { this.n = 0; this.scarto = 0; }
+    constructor() { this.n = 0; this.scarto = 0; this.t = 0; }
     quota(p) {
       if (p.bar == null) return p.alt;
-      if (p.alt != null && p.acc <= 60) this.scarto += (p.alt - p.bar - this.scarto) / Math.min(++this.n, 900);
+      if (p.alt != null && p.acc <= 60) { this.scarto += (p.alt - p.bar - this.scarto) * Math.max(1 / ++this.n, Math.min(1, (p.t - this.t) / 9e5)); this.t = p.t; }
       return this.n ? p.bar + this.scarto : null;
     }
   }

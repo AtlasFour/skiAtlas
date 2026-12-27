@@ -33,6 +33,16 @@ import java.nio.charset.StandardCharsets;
 )
 public class RegistratorePlugin extends Plugin {
 
+    @Override
+    protected void handleOnStart() {
+        RegistratoreService.vista(true);
+    }
+
+    @Override
+    protected void handleOnStop() {
+        RegistratoreService.vista(false);
+    }
+
     @PluginMethod
     public void avvia(PluginCall call) {
         if (getPermissionState("posizione") != PermissionState.GRANTED) {

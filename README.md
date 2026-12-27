@@ -30,7 +30,7 @@ La posizione funziona solo su `localhost` o su un sito `https`. Per aggiornare l
 
 ## App Android
 
-Stessa interfaccia, dentro [Capacitor](https://capacitorjs.com). In più, `RegistratoreService.java` registra GPS e barometro su file con lo schermo spento; `app.js` rilegge il file quando si riapre l'app.
+Stessa interfaccia, dentro [Capacitor](https://capacitorjs.com). In più, `RegistratoreService.java` registra GPS e barometro su file con lo schermo spento (un punto ogni 3 secondi, ogni secondo mentre l'app è in vista); `app.js` rilegge il file quando si riapre l'app.
 
 ```bash
 npm ci && npm run android                 # Node 24

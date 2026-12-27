@@ -37,6 +37,11 @@ public class RegistratoreService extends Service implements LocationListener, Se
     private static final String CANALE = "registrazione";
     private static final long MASSIMO = 14 * 3600_000L; // se ci si dimentica di terminare
 
+    // Un punto ogni 3 secondi basta per discese e piste; ogni secondo solo mentre si guarda l'app.
+    private static final long IN_TASCA = 3000, IN_VISTA = 1000;
+    private static boolean inVista;
+    private static RegistratoreService istanza;
+
     static volatile String attivo; // id della giornata in corso, null se ferma
     static volatile String errore;
 
@@ -45,6 +50,7 @@ public class RegistratoreService extends Service implements LocationListener, Se
     private FileOutputStream uscita;
     private PowerManager.WakeLock sveglia;
     private float pressione;
+    private long tPressione;
     private Object convertitore;
 
     @Override
@@ -75,11 +81,28 @@ public class RegistratoreService extends Service implements LocationListener, Se
 
         SensorManager sm = getSystemService(SensorManager.class);
         Sensor barometro = sm.getDefaultSensor(Sensor.TYPE_PRESSURE);
-        if (barometro != null) sm.registerListener(this, barometro, SensorManager.SENSOR_DELAY_NORMAL, lavoro);
-        getSystemService(LocationManager.class).requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, this, filo.getLooper());
+        if (barometro != null) sm.registerListener(this, barometro, 1_000_000, lavoro);
+        istanza = this;
+        ascolta();
         lavoro.postDelayed(this::stopSelf, MASSIMO);
         errore = null;
         attivo = id;
+    }
+
+    /** Lo chiama l'app quando compare o sparisce dallo schermo (sempre dal filo principale). */
+    static void vista(boolean si) {
+        inVista = si;
+        if (istanza != null) istanza.ascolta();
+    }
+
+    // Una nuova richiesta con lo stesso ascoltatore sostituisce la precedente.
+    @SuppressLint("MissingPermission")
+    private void ascolta() {
+        try {
+            getSystemService(LocationManager.class).requestLocationUpdates(LocationManager.GPS_PROVIDER, inVista ? IN_VISTA : IN_TASCA, 0, this, filo.getLooper());
+        } catch (SecurityException e) {
+            errore = "Permesso di posizione tolto: riattivalo nelle impostazioni di skiAtlas.";
+        }
     }
 
     @Override
@@ -118,8 +141,10 @@ public class RegistratoreService extends Service implements LocationListener, Se
 
     @Override
     public void onSensorChanged(SensorEvent e) {
-        // Media mobile: smorza le raffiche di vento e gli sbalzi delle tasche.
-        pressione = pressione == 0 ? e.values[0] : pressione + 0.2f * (e.values[0] - pressione);
+        // Media mobile di circa un secondo: smorza le raffiche di vento e gli sbalzi delle tasche.
+        float dt = (e.timestamp - tPressione) / 1e9f;
+        tPressione = e.timestamp;
+        pressione = pressione == 0 ? e.values[0] : pressione + (1 - (float) Math.exp(-dt)) * (e.values[0] - pressione);
     }
 
     @Override
@@ -143,6 +168,7 @@ public class RegistratoreService extends Service implements LocationListener, Se
     @Override
     public void onDestroy() {
         attivo = null;
+        istanza = null;
         getSystemService(LocationManager.class).removeUpdates(this);
         ((SensorManager) getSystemService(Context.SENSOR_SERVICE)).unregisterListener(this);
         if (sveglia != null && sveglia.isHeld()) sveglia.release();
