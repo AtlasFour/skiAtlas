@@ -1,6 +1,6 @@
 const assert = require('assert'), fs = require('fs'), path = require('path');
 require('../logica.js'); require('../dati.js'); require('../gite.js');
-const { metri, metriDaLinea, vicina, daCsv, Fusore, Tracciatore, gpx, filtra, prossime } = globalThis.LOGICA, D = globalThis.DATI;
+const { metri, metriDaLinea, vicina, daCsv, Fusore, Tracciatore, gpx, filtra, prossime, aggiornamento } = globalThis.LOGICA, D = globalThis.DATI;
 const circa = (a, b, tol) => assert(Math.abs(a - b) <= tol, `${a} non è circa ${b}`);
 
 circa(metri({ lat: 45, lon: 10 }, { lat: 46, lon: 10 }), 111195, 50);
@@ -74,5 +74,8 @@ assert.strictEqual(bg[0].meta, 'Obereggen'); assert(bg.every(g => CLUB[g.club].d
 assert.strictEqual(prossime(GITE, CLUB, '2027-01-25', { tipo: 'corso' }).find(g => g.club === 'caivimercate').prossima, '2027-01-30');
 assert(prossime(GITE, CLUB, '2026-12-27', { aperte: true }).every(g => !g.club.startsWith('cai')));
 assert.strictEqual(prossime(GITE, CLUB, '2027-06-01').length, 0);
+{ const r = (n, u = 'https://github.com/AtlasFour/skiAtlas/releases/download/android-' + n + '/skiAtlas.apk') => ({ tag_name: 'android-' + n, assets: [{ name: 'skiAtlas.apk', browser_download_url: u }] });
+  assert.strictEqual(aggiornamento(r(9), 10), null); assert.strictEqual(aggiornamento(r(10), 10).n, 10); assert.strictEqual(aggiornamento(r(10, 'https://altrove.it/x.apk'), 3), null);
+  for (const x of [null, {}, { tag_name: 'v2', assets: [] }, { tag_name: 'android-99', assets: [] }]) assert.strictEqual(aggiornamento(x, 3), null); }
 for (const id of ids) assert(fs.existsSync(path.join(__dirname, '../vedute', id + '.webp')), id);
 console.log('Tutti i test passano');

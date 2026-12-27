@@ -147,5 +147,11 @@
     .filter(g => g.prossima && (!f.partenza || club[g.club].da.includes(f.partenza)) && (!f.tipo || g.tipo === f.tipo) && (!f.per || g.per === f.per) && !(f.aperte && /^(Solo|Corso per) soci/.test(club[g.club].soci || '')))
     .sort((a, b) => a.prossima < b.prossima ? -1 : a.prossima > b.prossima ? 1 : 0);
 
-  globalThis.LOGICA = { metri, metriDaLinea, vicina, daCsv, Fusore, Tracciatore, gpx, filtra, prossime };
+  // La Release "android-N" contiene l'app con versionCode N + 1. Rende il link all'APK se è più recente di quella installata.
+  const aggiornamento = (release, codice) => {
+    const n = +/^android-(\d+)$/.exec(release?.tag_name || '')?.[1], apk = release?.assets?.find(a => a.name.endsWith('.apk'))?.browser_download_url;
+    return n + 1 > codice && apk?.startsWith('https://github.com/AtlasFour/skiAtlas/releases/download/') ? { n, apk } : null;
+  };
+
+  globalThis.LOGICA = { metri, metriDaLinea, vicina, daCsv, Fusore, Tracciatore, gpx, filtra, prossime, aggiornamento };
 })();

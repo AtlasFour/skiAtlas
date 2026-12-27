@@ -1,5 +1,5 @@
 (() => {
-  const { metri, Tracciatore, Fusore, daCsv, gpx, filtra, prossime } = LOGICA, { LOCALITA, SERVIZI, CITTA, AGGIORNATI } = DATI, { CLUB, ALTRI } = GITE;
+  const { metri, Tracciatore, Fusore, daCsv, gpx, filtra, prossime, aggiornamento } = LOGICA, { LOCALITA, SERVIZI, CITTA, AGGIORNATI } = DATI, { CLUB, ALTRI } = GITE;
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]));
   const url = u => /^https?:\/\//.test(u || '') ? esc(u) : '#';
@@ -367,6 +367,25 @@
       scia.clearLayers(); segui = false; disegnaScia({ punti }); mappa.fitBounds(L.latLngBounds(punti.map(p => [p.lat, p.lon])), { padding: [20, 20] });
     }
   };
+
+  // ---- Versione nuova: si chiede a GitHub al massimo ogni 6 ore; senza rete si riprova alla prossima apertura.
+  const cercaNuova = async () => {
+    try {
+      const { codice } = await nativo('versione');
+      if (!(Date.now() - (+localStorage.nuovaQuando || 0) < 6 * 3600e3)) {
+        const r = await fetch('https://api.github.com/repos/AtlasFour/skiAtlas/releases/latest', { signal: AbortSignal.timeout(15000) });
+        if (!r.ok) return;
+        const { tag_name, assets } = await r.json();
+        localStorage.nuova = JSON.stringify({ tag_name, assets: assets.map(({ name, browser_download_url }) => ({ name, browser_download_url })) });
+        localStorage.nuovaQuando = Date.now();
+      }
+      const a = aggiornamento(JSON.parse(localStorage.nuova || 'null'), codice);
+      const [n, fino] = (localStorage.nuovaDopo || '').split(' ').map(Number);
+      $('nuova').hidden = !a || (n === a.n && Date.now() < fino);
+      if (a) { $('n-scarica').href = a.apk; $('n-dopo').onclick = () => { localStorage.nuovaDopo = `${a.n} ${Date.now() + 3 * 864e5}`; $('nuova').hidden = true; }; }
+    } catch { /* senza rete: nessun avviso */ }
+  };
+  if (NATIVA) { cercaNuova(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') cercaNuova(); }); }
 
   if (NATIVA) $('b-tasca').hidden = true;
   elenco(); mostra(history.state);

@@ -39,6 +39,7 @@ cd android && ./gradlew assembleDebug     # JDK 21 e SDK Android
 
 - `strumenti/prova-android.mjs` verifica su un emulatore la registrazione a schermo spento; GitHub la esegue a ogni push.
 - A ogni push su `main` GitHub pubblica l'APK tra le Release, se nei segreti del repository ci sono `SKIATLAS_KEYSTORE_BASE64` e `SKIATLAS_PASSWORD`. La chiave va conservata: con una diversa, Android rifiuta gli aggiornamenti.
+- L'app chiede a GitHub, al massimo ogni 6 ore, se c'è una Release più recente e lo segnala nella vista Dove. Il numero della Release (`android-N`) corrisponde a `versionCode` N + 1.
 
 ## Dati
 

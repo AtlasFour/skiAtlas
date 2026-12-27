@@ -24,6 +24,8 @@ h2 { font: 700 27px/1.05 var(--stretto); margin: 0; } h3 { font: 700 21px/1.1 va
 .filtri label { font-size: 13px; color: var(--tenue); } #filtri .riga { margin-top: 10px; }
 .filtri select, #f-testo { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid #a9b8bf; border-radius: 10px; background: var(--carta); color: var(--testo); font-size: 16px; }
 .filtri .spunta { display: flex; align-items: center; gap: 10px; min-height: 48px; font-size: 16px; color: var(--testo); } .spunta input { width: 22px; height: 22px; accent-color: var(--accento); }
+#nuova { background: var(--notte); color: #fff; border-radius: 14px; padding: 14px; margin-top: 16px; } #nuova b { font: 700 23px/1.1 var(--stretto); } #nuova p { margin: 4px 0 12px; }
+#nuova .primario { display: grid; place-items: center; min-height: 44px; border-radius: 10px; font-weight: 600; text-decoration: none; } #nuova button { background: #1d4355; border-color: #1d4355; }
 #lista { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 #lista button { width: 100%; display: block; text-align: left; font-weight: 400; border: 0; border-radius: 14px; padding: 0 0 12px; overflow: hidden; box-shadow: 0 2px 10px #0c2b3a1f; }
 .foto { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: end; gap: 0 12px; position: relative; height: 176px; padding: 12px 14px; color: #fff; overflow: hidden; isolation: isolate; }

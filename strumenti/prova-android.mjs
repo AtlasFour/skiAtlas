@@ -34,6 +34,13 @@ await muovi(2); passo = 0;
 sh(`am start -W -n ${PKG}/.MainActivity`);
 await collega();
 await finche('interfaccia', () => js(`!!document.querySelector('#lista button')`)); await dormi(2000); foto('1-elenco');
+// Avviso di aggiornamento: compare solo se la Release è più recente dell'app installata.
+const { codice } = JSON.parse(await js(`Capacitor.nativePromise('Registratore', 'versione', {}).then(JSON.stringify)`)); assert(codice >= 1);
+const finta = async n => { await js(`localStorage.nuovaQuando = Date.now(); localStorage.nuova = JSON.stringify({ tag_name: 'android-${n}', assets: [{ name: 'skiAtlas.apk', browser_download_url: 'https://github.com/AtlasFour/skiAtlas/releases/download/android-${n}/skiAtlas.apk' }] }); document.dispatchEvent(new Event('visibilitychange'))`); await dormi(1000); return js(`!document.getElementById('nuova').hidden`); };
+assert.equal(await finta(codice - 1), false); assert.equal(await finta(codice), true); foto('1-aggiornamento');
+await js(`document.getElementById('n-dopo').click()`); assert.equal(await finta(codice), false); assert.equal(await finta(codice + 1), true); console.log('avviso aggiornamento: ok, versione', codice);
+await js(`delete localStorage.nuova; delete localStorage.nuovaDopo; document.getElementById('nuova').hidden = true`);
+
 // Il tasto indietro ripercorre scheda, gite ed elenco; dall'elenco l'app va in secondo piano e resta viva.
 const dove = () => js(`[...document.querySelectorAll('.vista')].find(x => !x.hidden).id + (document.getElementById('scheda').open ? '+scheda' : '')`);
 const davanti = () => /mResumedActivity|topResumedActivity/.test(sh('dumpsys activity activities')) && sh('dumpsys activity activities').split('\n').some(r => /topResumedActivity|mResumedActivity/.test(r) && r.includes(PKG));

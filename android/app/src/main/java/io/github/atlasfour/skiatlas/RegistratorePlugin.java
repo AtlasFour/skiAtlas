@@ -10,6 +10,7 @@ import android.os.Build;
 import android.provider.Settings;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
+import androidx.core.content.pm.PackageInfoCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -73,6 +74,17 @@ public class RegistratorePlugin extends Plugin {
         JSObject r = new JSObject();
         r.put("attivo", RegistratoreService.attivo);
         call.resolve(r);
+    }
+
+    @PluginMethod
+    public void versione(PluginCall call) {
+        try {
+            JSObject r = new JSObject();
+            r.put("codice", PackageInfoCompat.getLongVersionCode(getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0)));
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject(e.getMessage());
+        }
     }
 
     @PluginMethod
