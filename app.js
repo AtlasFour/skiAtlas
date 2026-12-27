@@ -1,5 +1,5 @@
 (() => {
-  const { metri, Tracciatore, Fusore, daCsv, gpx, filtra } = LOGICA, { LOCALITA, SERVIZI, CITTA, AGGIORNATI } = DATI;
+  const { metri, Tracciatore, Fusore, daCsv, gpx, filtra, prossime } = LOGICA, { LOCALITA, SERVIZI, CITTA, AGGIORNATI } = DATI, { CLUB, ALTRI } = GITE;
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]));
   const url = u => /^https?:\/\//.test(u || '') ? esc(u) : '#';
@@ -13,47 +13,97 @@
   const NATIVA = !!globalThis.Capacitor?.isNativePlatform?.();
   const nativo = (metodo, dati = {}) => Capacitor.nativePromise('Registratore', metodo, dati);
 
-  // ---- Viste
+  const oggi = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const giorno = (d, o = { weekday: 'short', day: 'numeric', month: 'short' }) => new Date(d + 'T12:00').toLocaleDateString('it-IT', o);
+
+  // ---- Viste. Ogni passo finisce nella cronologia: il tasto o il gesto indietro lo ripercorre.
   let mappa, vista = 'dove';
-  const vai = v => {
+  const scorri = {};
+  const vai = (v, s = null) => {
+    const ora = history.state;
+    if (ora.v === v && (ora.s || null) === s) return mostra(ora);
+    const st = { v, s, n: ora.n + 1 };
+    if (!ora.s) scorri[ora.v] = scrollY;
+    history.pushState(st, ''); mostra(st);
+  };
+  const mostra = ({ v, s }) => {
+    const cambia = vista !== v || $('v-' + v).hidden;
     vista = v;
+    if (!s && $('scheda').open) $('scheda').close();
     for (const b of document.querySelectorAll('nav button')) { const si = b.dataset.v === v; $('v-' + b.dataset.v).hidden = !si; si ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
     if (v === 'mappa') { creaMappa(); mappa.invalidateSize(); }
     if (v === 'giornate') mostraGiornate();
+    if (v === 'gite') mostraGite();
+    if (cambia) scrollTo(0, scorri[v] || 0);
+    if (s) apriScheda(s);
   };
+  history.scrollRestoration = 'manual';
+  history.replaceState(history.state?.v ? history.state : { v: 'dove', s: null, n: 0 }, '');
+  addEventListener('popstate', e => { if (!e.state) return; if (!$('scheda').open) scorri[vista] = scrollY; mostra(e.state); });
+  // La chiama l'app Android: false quando non c'è più niente a cui tornare.
+  globalThis.skiIndietro = () => { if (!(history.state?.n > 0)) return false; history.back(); return true; };
   document.querySelector('nav').onclick = e => { const b = e.target.closest('button'); if (b) vai(b.dataset.v); };
 
   // ---- Elenco
   const leggiFiltri = () => ({ testo: $('f-testo').value, partenza: $('f-partenza').value, tetto: +$('f-tetto').value || null, ordine: $('f-ordine').value, servizio: $('f-servizio').checked });
+  // Quota di piste facili, medie e difficili sul totale di quelle con difficoltà nota.
+  const barra = l => { const t = l.diff?.reduce((a, b) => a + b, 0); if (!t) return ''; const p = l.diff.map(x => Math.round(x / t * 100)); return `<span class="barra" role="img" aria-label="Piste: ${p[0]}% facili, ${p[1]}% medie, ${p[2]}% difficili">${p.map((x, i) => x ? `<i class="d${i}" style="flex:${x}"></i>` : '').join('')}</span>`; };
   const elenco = () => {
-    const f = leggiFiltri(), r = filtra(LOCALITA, SERVIZI, f, CITTA);
+    const f = leggiFiltri(), gite = prossime(GITE.GITE, CLUB, oggi(), { partenza: f.partenza }).filter(g => g.per);
+    const mezzi = [...SERVIZI, ...gite.filter(g => !CLUB[g.club].bus).map(g => ({ nome: 'Gite di sci club', per: [g.per], da: CLUB[g.club].da }))];
+    const r = filtra(LOCALITA, mezzi, f, CITTA);
     localStorage.partenza = f.partenza;
     $('conta').textContent = r.length ? `${r.length} località. Skipass giornaliero adulto; distanza in linea d'aria da ${CITTA[f.partenza].nome}.` : 'Nessuna località con questi filtri: prova ad alzare il tetto di spesa.';
     $('lista').innerHTML = r.map(l => {
-      const s = [...new Set(SERVIZI.filter(s => s.per.includes(l.id) && s.da.includes(f.partenza)).map(s => s.nome))];
-      return `<li><button data-id="${l.id}"><b>${esc(l.nome)}</b><span class="prezzo">${prezzo(l)}</span><span class="piccolo">${esc(l.zona)}</span><span class="piccolo" style="text-align:right">${num(metri(CITTA[f.partenza], l) / 1000)} km${l.km ? ` · ${num(l.km)} km di piste` : ''}</span>${s.length ? `<span class="mezzi">${esc(s.join(' · '))}</span>` : ''}</button></li>`;
+      const s = [...new Set(mezzi.filter(s => s.per.includes(l.id) && s.da.includes(f.partenza)).map(s => s.nome))];
+      return `<li><button data-id="${l.id}"><span class="foto"><img src="vedute/${l.id}.webp" alt="" loading="lazy" width="1080" height="720"><b>${esc(l.nome)}</b><span class="zona">${esc(l.zona)}</span><span class="prezzo">${prezzo(l)}</span></span>
+        <span class="dati"><span>a ${num(metri(CITTA[f.partenza], l) / 1000)} km</span>${l.km ? `<span>${num(l.km)} km di piste</span>` : ''}${barra(l)}</span>${s.length ? `<span class="mezzi">${esc(s.join(' · '))}</span>` : ''}</button></li>`;
     }).join('');
   };
   if (CITTA[localStorage.partenza]) $('f-partenza').value = localStorage.partenza;
   $('filtri').oninput = elenco;
-  $('lista').onclick = e => { const b = e.target.closest('button'); if (b) scheda(b.dataset.id); };
+  $('lista').onclick = e => { const b = e.target.closest('button'); if (b) vai(vista, b.dataset.id); };
   $('nota-dati').textContent = `Prezzi e servizi raccolti il ${AGGIORNATI} da siti ufficiali e giornali: cambiano spesso, controlla sempre la fonte prima di partire.`;
 
   // ---- Scheda di una località
-  const scheda = id => {
+  const euro = n => num(n, 2) + ' €';
+  const costo = g => g.tutto ? `<b>${euro(g.tutto)}</b><span>${g.tipo === 'corso' ? 'corso, viaggio e skipass' : 'skipass incluso'}</span>` : g.viaggio && g.skipass ? `<b>${euro(g.viaggio + g.skipass)}</b><span>viaggio ${num(g.viaggio, 2)} + skipass ${num(g.skipass, 2)}</span>` : g.viaggio ? `<b>${euro(g.viaggio)}</b><span>skipass a parte</span>` : '<span>prezzo da chiedere</span>';
+  const quando = g => g.fine ? `${giorno(g.data)} – ${giorno(g.fine)}` : g.date.length > 1 ? g.date.filter(d => d >= oggi()).map(d => giorno(d, { day: 'numeric', month: 'short' })).join(', ') : giorno(g.data);
+  const gita = (g, conData) => { const c = CLUB[g.club]; return `<details class="gita"><summary><span class="dove"><b>${esc(g.meta)}</b><span>${conData || g.tipo !== 'giornata' ? `${quando(g)} · ` : ''}${esc(c.nome)}${c.soci ? ` · ${esc(c.soci.toLowerCase().replace(/\bcai\b/g, 'CAI').replace(/\buisp\b/g, 'UISP'))}` : ''}</span></span><span class="quanto">${costo(g)}</span></summary>
+    <p>${esc(g.nota || '')} ${esc(c.nota || '')}</p><p><b>Partenze:</b> ${esc(c.partenze)}</p>${c.contatto ? `<p><b>Contatti:</b> ${esc(c.contatto)}</p>` : ''}
+    <div class="riga">${link(g.fonte, 'Programma')}${g.per && !conData ? `<button data-id="${g.per}">Piste e meteo</button>` : ''}</div></details>`; };
+  const mostraGite = () => {
+    const f = { partenza: $('g-partenza').value, tipo: $('g-tipo').value, aperte: $('g-aperte').checked }, r = prossime(GITE.GITE, CLUB, oggi(), f), giorni = new Map();
+    for (const g of r) giorni.set(g.prossima, [...giorni.get(g.prossima) || [], g]);
+    $('g-conta').textContent = r.length ? `${r.length} proposte. Prezzi per adulto: tocca una gita per partenze e iscrizione.` : 'Nessuna gita con questi filtri.';
+    let mese = '';
+    $('gite').innerHTML = [...giorni].map(([d, gg]) => {
+      const m = giorno(d, { month: 'long', year: 'numeric' }), t = m === mese ? '' : `<h2 class="mese">${m}</h2>`; mese = m;
+      return `${t}<section class="giorno"><h3><span>${giorno(d, { weekday: 'short' })}</span><b>${giorno(d, { day: 'numeric' })}</b></h3><div>${gg.map(g => gita(g)).join('')}</div></section>`;
+    }).join('');
+  };
+  $('filtri-gite').oninput = mostraGite;
+  $('gite').onclick = e => { const b = e.target.closest('button[data-id]'); if (b) vai('gite', b.dataset.id); };
+  $('g-altri').innerHTML = ALTRI.map(a => `<li>${link(a.fonte, esc(a.nome))}<br>${esc(a.testo)}</li>`).join('');
+  $('g-nota').textContent = `Date e prezzi trascritti dai siti dei club il ${AGGIORNATI}. Le gite possono riempirsi o saltare: conferma sempre con chi le organizza.`;
+
+  const apriScheda = id => {
     const l = LOCALITA.find(x => x.id === id), da = $('f-partenza').value;
+    const gite = prossime(GITE.GITE, CLUB, oggi(), { per: id });
     const serv = SERVIZI.filter(s => s.per.includes(id)).sort((a, b) => b.da.includes(da) - a.da.includes(da));
     $('scheda-c').innerHTML = `
-      <div class="testa"><div><h2>${esc(l.nome)}</h2><span class="piccolo">${esc(l.zona)}</span></div><button data-a="chiudi">Chiudi</button></div>
+      <div class="eroe"><img src="vedute/${id}.webp" alt="" width="1080" height="720"><button data-a="chiudi" aria-label="Chiudi">✕</button><h2>${esc(l.nome)}</h2><span>${esc(l.zona)}</span></div>
+      ${l.km ? `<dl class="numeri"><div><dt>Piste</dt><dd>${num(l.km)} km</dd></div>${l.impianti ? `<div><dt>Impianti</dt><dd>${l.impianti}</dd></div>` : ''}${l.quote ? `<div><dt>Quote</dt><dd>${num(l.quote[0])}–${num(l.quote[1])} m</dd></div>` : ''}</dl>${barra(l)}<p class="legenda"><span class="d0">facili</span><span class="d1">medie</span><span class="d2">difficili</span></p>` : ''}
       <p class="costo">${prezzo(l)}</p><p class="piccolo">${l.prezzo ? 'Skipass giornaliero adulto 2026/27. ' : 'Non ho trovato il prezzo 2026/27. '}${esc(l.nota)} ${l.fonte ? link(l.fonte, 'Fonte') : ''}</p>
-      ${l.km ? `<p>${num(l.km)} km di piste${l.impianti ? `, ${l.impianti} impianti` : ''}${l.quote ? `, da ${num(l.quote[0])} a ${num(l.quote[1])} m` : ''}. <span class="piccolo">Misurati su OpenStreetMap, possono differire dal dato ufficiale.</span></p>` : ''}
       <div class="riga"><button class="primario" data-a="piste" data-id="${id}">Piste sulla mappa</button></div>
       <p>${[l.skimap && link(l.skimap, 'Skirama illustrati'), l.sito && link(l.sito, 'Sito ufficiale'), link(`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(CITTA[da].nome)}&destination=${l.lat},${l.lon}`, 'Strada in auto')].filter(Boolean).join(' · ')}</p>
-      <h3>Senza auto</h3>${serv.map(s => `<div class="servizio"><div class="testa"><b>${esc(s.nome)}</b><b>${esc(s.prezzo)}</b></div>
-        <p>${esc(s.come)} ${s.skipass ? '<b>Skipass incluso.</b>' : ''}</p><p class="piccolo">${esc(s.giorni)}<br>${esc(s.partenze)}<br>${esc(s.chi)} · ${link(s.fonte, 'Orari e prenotazione')}</p></div>`).join('') || '<p>Non ho trovato servizi da Bergamo o Milano.</p>'}
+      ${gite.length ? `<h3>Prossime gite organizzate</h3>${gite.slice(0, 4).map(g => gita(g, true)).join('')}${gite.length > 4 ? `<details class="altre"><summary>Altre ${gite.length - 4} gite</summary>${gite.slice(4).map(g => gita(g, true)).join('')}</details>` : ''}` : ''}
+      <h3>Bus e treni</h3>${serv.map(s => `<div class="servizio"><div class="testa"><b>${esc(s.nome)}</b><b>${esc(s.prezzo)}</b></div>
+        <p>${esc(s.come)} ${s.skipass ? '<b>Skipass incluso.</b>' : ''}</p><p class="piccolo">${esc(s.giorni)}<br>${esc(s.partenze)}<br>${esc(s.chi)} · ${link(s.fonte, 'Orari e prenotazione')}</p></div>`).join('') || '<p>Non ho trovato servizi regolari da Bergamo o Milano.</p>'}
       <h3>Neve e meteo</h3><div id="meteo" class="piccolo">Carico le previsioni…</div>
-      <p class="piccolo">In pista servono casco e assicurazione di responsabilità civile: se non ce l'hai, si compra con lo skipass.</p>`;
-    $('scheda').showModal(); $('scheda').scrollTop = 0; meteo(l);
+      <p class="piccolo">In pista servono casco e assicurazione di responsabilità civile: se non ce l'hai, si compra con lo skipass. L'immagine è un disegno calcolato dal rilievo e dalle piste di OpenStreetMap: neve, boschi e cielo sono di fantasia, e anche i chilometri possono differire dal dato ufficiale.</p>`;
+    if (!$('scheda').open) $('scheda').showModal();
+    $('scheda').scrollTop = 0; meteo(l);
   };
   const meteo = async l => {
     const box = $('meteo');
@@ -70,9 +120,12 @@
   $('scheda').onclick = e => {
     if (e.target === $('scheda')) return $('scheda').close();
     const b = e.target.closest('[data-a]'); if (!b) return;
-    $('scheda').close();
+    if (b.dataset.a === 'chiudi') return $('scheda').close();
     if (b.dataset.a === 'piste') { vai('mappa'); mostraPiste(b.dataset.id, true); }
   };
+
+  // Chiusa con ✕, Esc o un tocco fuori: anche la cronologia fa un passo indietro.
+  $('scheda').onclose = () => { if (history.state?.s) history.back(); };
 
   // ---- Mappa
   const COL = { novice: '#2e9e4f', easy: '#1f6fd6', intermediate: '#d3222a', advanced: '#111', expert: '#111', freeride: '#e08a00' };
@@ -84,7 +137,7 @@
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, maxNativeZoom: 18, crossOrigin: true, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, <a href="https://openskimap.org">OpenSkiMap</a>' }).addTo(mappa);
     for (const l of LOCALITA) {
       const t = l.prezzo ? `${num(l.prezzo[1])} €` : '?';
-      L.marker([l.lat, l.lon], { title: `${l.nome}, ${prezzo(l)}`, icon: L.divIcon({ className: 'segna', html: t, iconSize: [48, 26] }) }).on('click', () => scheda(l.id)).addTo(mappa);
+      L.marker([l.lat, l.lon], { title: `${l.nome}, ${prezzo(l)}`, icon: L.divIcon({ className: 'segna', html: t, iconSize: [48, 26] }) }).on('click', () => vai('mappa', l.id)).addTo(mappa);
     }
     scia = L.layerGroup().addTo(mappa);
     mappa.on('dragstart', () => { segui = false; });
@@ -283,10 +336,12 @@
     const q = punti.filter(p => p.alt != null); if (q.length < 2) return '';
     const passo = Math.ceil(q.length / 300), s = q.filter((_, i) => i % passo === 0), a = s.map(p => p.alt), min = Math.min(...a), max = Math.max(...a), t0 = s[0].t, dt = s.at(-1).t - t0 || 1;
     const xy = s.map(p => `${((p.t - t0) / dt * 300).toFixed(1)},${(85 - (p.alt - min) / (max - min || 1) * 80).toFixed(1)}`).join(' ');
-    return `<svg viewBox="0 0 300 90" preserveAspectRatio="none" role="img" aria-label="Profilo di quota, da ${num(min)} a ${num(max)} metri"><polygon points="0,90 ${xy} 300,90" fill="#cfe0e8"/><polyline points="${xy}" fill="none" stroke="#12384a" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
+    return `<svg viewBox="0 0 300 90" preserveAspectRatio="none" role="img" aria-label="Profilo di quota, da ${num(min)} a ${num(max)} metri"><polygon points="0,90 ${xy} 300,90" fill="#b9d3df"/><polyline points="${xy}" fill="none" stroke="#0c2b3a" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
   };
   const mostraGiornate = async () => {
     const g = (await op('giornate', 'readonly', s => s.getAll())).filter(x => x.fine).reverse();
+    const s0 = new Date(); if (s0.getMonth() < 8) s0.setFullYear(s0.getFullYear() - 1); const anno = s0.getFullYear(), st = g.filter(x => x.id >= +new Date(anno, 8, 1)).map(x => x.riepilogo), som = k => st.reduce((a, r) => a + r[k], 0);
+    $('stagione').innerHTML = st.length ? `<p>Stagione ${anno}/${String(anno + 1).slice(2)}</p><dl>${[['Giornate', st.length], ['Discese', som('discese')], ['Dislivello', num(som('dislivello')) + ' m'], ['Sciati', num(som('distScesa') / 1000) + ' km']].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : '';
     $('giornate').innerHTML = g.length ? g.map(x => { const r = x.riepilogo, p = Object.entries(r.piste).sort((a, b) => b[1] - a[1]);
       return `<article class="giornata" data-id="${x.id}"><h2>${esc(x.luogo)}</h2><span class="piccolo">${new Date(x.id).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, ${ore(r.durata)}</span>
         <dl>${[['Discese', r.discese], ['Dislivello', num(r.dislivello) + ' m'], ['Sciati', num(r.distScesa / 1000, 1) + ' km'], ['Massima', kmh(r.vmax) + ' km/h'], ['Quota max', r.qmax == null ? '–' : num(r.qmax) + ' m'], ['Totale', num(r.dist / 1000, 1) + ' km']].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
@@ -314,7 +369,7 @@
   };
 
   if (NATIVA) $('b-tasca').hidden = true;
-  elenco();
+  elenco(); mostra(history.state);
   // Se il telefono ha chiuso l'app a metà giornata, si riprende da dove si era.
   op('giornate', 'readonly', s => s.getAll()).then(async g => {
     const x = g.filter(x => !x.fine).pop(); if (!x) return;

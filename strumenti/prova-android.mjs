@@ -34,6 +34,15 @@ await muovi(2); passo = 0;
 sh(`am start -W -n ${PKG}/.MainActivity`);
 await collega();
 await finche('interfaccia', () => js(`!!document.querySelector('#lista button')`)); await dormi(2000); foto('1-elenco');
+// Il tasto indietro ripercorre scheda, gite ed elenco; dall'elenco l'app va in secondo piano e resta viva.
+const dove = () => js(`[...document.querySelectorAll('.vista')].find(x => !x.hidden).id + (document.getElementById('scheda').open ? '+scheda' : '')`);
+const davanti = () => /mResumedActivity|topResumedActivity/.test(sh('dumpsys activity activities')) && sh('dumpsys activity activities').split('\n').some(r => /topResumedActivity|mResumedActivity/.test(r) && r.includes(PKG));
+await js(`document.querySelector('nav [data-v=gite]').click()`); await dormi(1000); foto('1-gite');
+await js(`document.querySelector('.gita button[data-id]').click()`); await finche('scheda', async () => await dove() === 'v-gite+scheda'); await dormi(1000); foto('1-scheda');
+for (const atteso of ['v-gite', 'v-dove']) { sh('input keyevent KEYCODE_BACK'); await finche('indietro fino a ' + atteso, async () => await dove() === atteso, 10); assert(davanti(), 'app uscita troppo presto'); }
+const pid = sh(`pidof ${PKG}`).trim();
+sh('input keyevent KEYCODE_BACK'); await finche('secondo piano', () => !davanti(), 10); assert.equal(sh(`pidof ${PKG}`).trim(), pid);
+sh(`am start -W -n ${PKG}/.MainActivity`); await finche('ritorno', async () => davanti() && await dove() === 'v-dove'); console.log('tasto indietro: ok');
 await js(`document.querySelector('nav [data-v=mappa]').click(); document.getElementById('b-traccia').click()`);
 await finche('servizio attivo', () => sh(`dumpsys activity services ${PKG}`).includes('isForeground=true'));
 await muovi(20);

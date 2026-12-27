@@ -5,6 +5,7 @@ Web app per telefono: dove andare a sciare partendo da Bergamo o Milano, quanto 
 ## Cosa fa
 
 - **Dove**: 28 località con prezzo dello skipass giornaliero, distanza, chilometri di piste, bus e treni. Ogni scheda ha skirama, sito ufficiale, fonte dei prezzi, previsioni di neve e meteo.
+- **Gite**: calendario unico delle uscite di sci club, CAI e bus turistici di Bergamo, Milano e dintorni, con prezzo, partenze e link al programma. Le date passate spariscono da sole.
 - **Mappa**: piste (colorate per difficoltà) e impianti, con la propria posizione.
 - **Inizia la giornata**: velocità, quota, discese, dislivello, distanza e pista su cui ci si trova. Se il telefono chiude l'app, alla riapertura si riprende.
 - **Giornate**: storico con profilo di quota, piste fatte ed esportazione GPX. Resta tutto sul telefono.
@@ -15,7 +16,8 @@ Web app per telefono: dove andare a sciare partendo da Bergamo o Milano, quanto 
 - La versione web riceve il GPS **solo con lo schermo acceso**; l'app Android registra anche a schermo spento. Nella versione web "Metti in tasca" mostra uno schermo nero che ignora i tocchi: consuma meno, ma la batteria va comunque tenuta d'occhio.
 - La quota del GPS può sbagliare di decine di metri. Toccandola durante la registrazione si corregge con quella letta sul cartello dell'impianto.
 - Non dice quali piste sono aperte: vale sempre il bollettino della stazione.
-- Prezzi e servizi sono scritti a mano in `dati.js`, con la fonte: vanno ricontrollati.
+- Prezzi, servizi e gite sono scritti a mano in `dati.js` e `gite.js`, con la fonte: non si aggiornano da soli e vanno ricontrollati.
+- Le immagini delle località sono disegni calcolati da rilievo e piste: neve, boschi e cielo sono di fantasia.
 
 ## Provarla e modificarla
 
@@ -24,7 +26,7 @@ python3 -m http.server 8000      # poi http://localhost:8000
 node tests/logica.test.js
 ```
 
-La posizione funziona solo su `localhost` o su un sito `https`. Per aggiornare le piste vedi `strumenti/scarica-piste.mjs`, che genera `piste/` e `zone.js`.
+La posizione funziona solo su `localhost` o su un sito `https`. Per aggiornare le piste vedi `strumenti/scarica-piste.mjs`, che genera `piste/` e `zone.js`; per le immagini `strumenti/vedute.py`, che genera `vedute/`.
 
 ## App Android
 
@@ -40,4 +42,4 @@ cd android && ./gradlew assembleDebug     # JDK 21 e SDK Android
 
 ## Dati
 
-Piste e impianti: © collaboratori di OpenStreetMap, tramite [OpenSkiMap](https://openskimap.org), licenza ODbL (vale anche per `piste/` e `zone.js`). Meteo: [Open-Meteo](https://open-meteo.com), gratuito per uso non commerciale. Mappa: [Leaflet](https://leafletjs.com), licenza BSD.
+Piste e impianti: © collaboratori di OpenStreetMap, tramite [OpenSkiMap](https://openskimap.org), licenza ODbL (vale anche per `piste/` e `zone.js`). Meteo: [Open-Meteo](https://open-meteo.com), gratuito per uso non commerciale. Rilievo delle vedute: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen, su AWS). Caratteri: [Barlow](https://github.com/jpt/barlow), licenza OFL. Mappa: [Leaflet](https://leafletjs.com), licenza BSD.

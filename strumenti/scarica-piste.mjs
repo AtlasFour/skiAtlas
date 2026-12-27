@@ -28,6 +28,8 @@ const semplifica = c => { // Douglas-Peucker, 3 metri di tolleranza
   for (let i = 1; i < c.length - 1; i++) { const d = metriDaLinea([c[0], c.at(-1)], { lat: c[i][0], lon: c[i][1] }); if (d > m) { m = d; k = i; } }
   return m <= 3 ? [c[0], c.at(-1)] : [...semplifica(c.slice(0, k + 1)).slice(0, -1), ...semplifica(c.slice(k))];
 };
+// Chilometri di piste facili, medie e difficili; quelle senza difficoltà indicata restano fuori.
+const difficolta = piste => [['novice', 'easy'], ['intermediate'], ['advanced', 'expert']].map(d => Math.round(piste.filter(p => d.includes(p.d)).reduce((s, p) => s + p.c.reduce((a, q, i) => i ? a + metri({ lat: p.c[i - 1][0], lon: p.c[i - 1][1] }, { lat: q[0], lon: q[1] }) : 0, 0), 0) / 100) / 10);
 const aree = JSON.parse(fs.readFileSync(path.join(da, 'ski_areas.geojson'))).features;
 const diArea = new Map(), out = {}, zone = {};
 for (const l of LOCALITA) {
@@ -64,7 +66,7 @@ await leggi('runs.geojson', (id, p, c) => {
 });
 await leggi('lifts.geojson', (id, p, c) => { out[id].impianti.push({ n: p.name || '', t: p.liftType, c: compatta(c) }); zone[id].impianti++; });
 for (const l of LOCALITA) {
-  const z = zone[l.id]; z.km = Math.round(z.km); z.quote = z.quote.map(Math.round);
+  const z = zone[l.id]; z.diff = difficolta(out[l.id].piste); z.km = Math.round(z.km); z.quote = z.quote.map(Math.round);
   fs.writeFileSync(path.join(radice, 'piste', l.id + '.json'), JSON.stringify(out[l.id]));
   console.log(l.id, z.km + ' km', z.impianti + ' impianti', z.quote.join('-'), out[l.id].piste.filter(p => p.n).length + '/' + out[l.id].piste.length + ' con nome', z.sito || '-', z.skimap || '-');
 }

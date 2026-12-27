@@ -1,6 +1,6 @@
 const assert = require('assert'), fs = require('fs'), path = require('path');
-require('../logica.js'); require('../dati.js');
-const { metri, metriDaLinea, vicina, daCsv, Fusore, Tracciatore, gpx, filtra } = globalThis.LOGICA, D = globalThis.DATI;
+require('../logica.js'); require('../dati.js'); require('../gite.js');
+const { metri, metriDaLinea, vicina, daCsv, Fusore, Tracciatore, gpx, filtra, prossime } = globalThis.LOGICA, D = globalThis.DATI;
 const circa = (a, b, tol) => assert(Math.abs(a - b) <= tol, `${a} non è circa ${b}`);
 
 circa(metri({ lat: 45, lon: 10 }, { lat: 46, lon: 10 }), 111195, 50);
@@ -58,4 +58,21 @@ for (const l of D.LOCALITA) {
 for (const s of D.SERVIZI) { assert(s.fonte && s.da.length, s.nome); for (const x of s.per) assert(ids.includes(x), x); }
 const f = filtra(D.LOCALITA, D.SERVIZI, { partenza: 'bergamo', servizio: true, tetto: 60, ordine: 'prezzo' }, D.CITTA);
 assert(f.length && f.every(l => l.prezzo[1] <= 60));
+
+// Gite: riferimenti validi, date vere, uscite in giornata nel fine settimana; quelle passate spariscono.
+const { GITE, CLUB, ALTRI } = globalThis.GITE;
+for (const g of GITE) {
+  const chi = `${g.club} ${g.data} ${g.meta}`;
+  assert(CLUB[g.club] && /^https:/.test(g.fonte), chi); assert(!g.per || ids.includes(g.per), chi);
+  assert.deepStrictEqual([...g.date].sort(), g.date, chi); assert(!g.fine || g.fine > g.data, chi); assert(!(g.tutto && g.viaggio), chi);
+  for (const d of g.date) { const x = new Date(d + 'T12:00Z'); assert.strictEqual(x.toISOString().slice(0, 10), d, chi); if (!g.fine) assert(x.getUTCDay() % 6 === 0, chi + ' non è sabato o domenica'); }
+}
+for (const a of ALTRI) assert(/^https:/.test(a.fonte), a.nome);
+assert.strictEqual(new Set(GITE.map(g => [g.club, g.data, g.meta].join())).size, GITE.length);
+const bg = prossime(GITE, CLUB, '2027-02-13', { partenza: 'bergamo' });
+assert.strictEqual(bg[0].meta, 'Obereggen'); assert(bg.every(g => CLUB[g.club].da.includes('bergamo') && g.prossima >= '2027-02-13'));
+assert.strictEqual(prossime(GITE, CLUB, '2027-01-25', { tipo: 'corso' }).find(g => g.club === 'caivimercate').prossima, '2027-01-30');
+assert(prossime(GITE, CLUB, '2026-12-27', { aperte: true }).every(g => !g.club.startsWith('cai')));
+assert.strictEqual(prossime(GITE, CLUB, '2027-06-01').length, 0);
+for (const id of ids) assert(fs.existsSync(path.join(__dirname, '../vedute', id + '.webp')), id);
 console.log('Tutti i test passano');

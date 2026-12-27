@@ -141,5 +141,11 @@
     return out.sort((a, b) => { const x = chiave(a), y = chiave(b); return x === y ? 0 : x < y ? -1 : 1; });
   };
 
-  globalThis.LOGICA = { metri, metriDaLinea, vicina, daCsv, Fusore, Tracciatore, gpx, filtra };
+  // Una riga per gita non ancora passata, con la prossima data utile; oggi e date sono testi AAAA-MM-GG.
+  const prossime = (gite, club, oggi, f = {}) => gite
+    .map(g => ({ ...g, prossima: g.date.find(d => d >= oggi) }))
+    .filter(g => g.prossima && (!f.partenza || club[g.club].da.includes(f.partenza)) && (!f.tipo || g.tipo === f.tipo) && (!f.per || g.per === f.per) && !(f.aperte && /^(Solo|Corso per) soci/.test(club[g.club].soci || '')))
+    .sort((a, b) => a.prossima < b.prossima ? -1 : a.prossima > b.prossima ? 1 : 0);
+
+  globalThis.LOGICA = { metri, metriDaLinea, vicina, daCsv, Fusore, Tracciatore, gpx, filtra, prossime };
 })();

@@ -3,5 +3,5 @@
   "appName": "skiAtlas",
   "webDir": "www",
   "backgroundColor": "#f3f6f7",
-  "plugins": { "SystemBars": { "style": "LIGHT", "initialViewportFitValueHint": "cover" } }
+  "plugins": { "SystemBars": { "style": "DARK", "initialViewportFitValueHint": "cover" } }
 }

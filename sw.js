@@ -1,7 +1,7 @@
 // App e piste restano disponibili senza rete; dello sfondo della mappa si tiene ciò che si è già visto.
 const CACHE = 'ski-v1', SFONDO = 'ski-sfondo', MAX = 1500;
 const PISTE = ['aprica', 'bobbio', 'bormio', 'borno', 'campiglio', 'cervinia', 'chamois', 'colere', 'courmayeur', 'domobianca', 'foppolo', 'lathuile', 'livigno', 'lizzola', 'madesimo', 'maniva', 'mera', 'montepora', 'monterosa', 'paganella', 'piazzatorre', 'pila', 'presolana', 'santacaterina', 'spiazzi', 'tonale', 'valmalenco', 'vialattea'];
-const FILES = ['./', 'index.html', 'style.css', 'logica.js', 'dati.js', 'zone.js', 'app.js', 'lib/leaflet.js', 'lib/leaflet.css', 'manifest.webmanifest', 'icon.svg', 'icona-192.png', 'icona-512.png', ...PISTE.map(p => `piste/${p}.json`)];
+const FILES = ['./', 'index.html', 'style.css', 'logica.js', 'dati.js', 'zone.js', 'gite.js', 'app.js', ...['barlow-latin-400', 'barlow-latin-600', 'barlow-condensed-latin-600', 'barlow-condensed-latin-700'].map(f => `font/${f}-normal.woff2`), 'lib/leaflet.js', 'lib/leaflet.css', 'manifest.webmanifest', 'icon.svg', 'icona-192.png', 'icona-512.png', ...PISTE.flatMap(p => [`piste/${p}.json`, `vedute/${p}.webp`])];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('ski-') && x !== CACHE && x !== SFONDO).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 let messi = 0;
