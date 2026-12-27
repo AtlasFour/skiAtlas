@@ -1,0 +1,123 @@
+// Calcoli puri (niente DOM): distanze, tracciatore GPS, riconoscimento piste, filtri, GPX.
+(() => {
+  const R = 6371000, rad = Math.PI / 180;
+  const metri = (a, b) => {
+    const dLat = (b.lat - a.lat) * rad, dLon = (b.lon - a.lon) * rad;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  };
+
+  // Distanza in metri di p dalla spezzata c = [[lat, lon], ...]
+  const metriDaLinea = (c, p) => {
+    const kx = R * rad * Math.cos(p.lat * rad), ky = R * rad;
+    let min = Infinity;
+    for (let i = 1; i < c.length; i++) {
+      const ax = (c[i - 1][1] - p.lon) * kx, ay = (c[i - 1][0] - p.lat) * ky;
+      const dx = (c[i][1] - p.lon) * kx - ax, dy = (c[i][0] - p.lat) * ky - ay;
+      const l = dx * dx + dy * dy;
+      const k = l ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l)) : 0;
+      min = Math.min(min, Math.hypot(ax + k * dx, ay + k * dy));
+    }
+    return min;
+  };
+  const vicina = (linee, p, max = 40) => {
+    let best = null, d = max;
+    for (const x of linee || []) { const m = metriDaLinea(x.c, p); if (m < d) { d = m; best = x; } }
+    return best;
+  };
+
+  const SOGLIA = 25;        // metri di quota per decidere che si è passati da salita a discesa
+  const VMAX = 45;          // m/s: oltre è un salto del GPS
+  const PAUSA = 60;         // secondi senza segnale: il tratto non viene contato
+  const MIN_PISTA = 100;    // metri minimi per dire "ho fatto questa pista"
+
+  // Punto: { t (ms), lat, lon, alt (m o null), acc (m), vel (m/s o null) }
+  class Tracciatore {
+    constructor(piste = []) {
+      this.piste = piste; this.punti = []; this.dist = 0; this.distScesa = 0; this.vmax = 0; this.vel = 0;
+      this.quota = null; this.qmax = null; this.qmin = null; this.discese = []; this.fase = null;
+      this.pista = null; this.scarti = 0; this.moto = 0;
+    }
+    aggiungi(p) {
+      if (!(p.acc <= 60)) return false;
+      const u = this.ultimo, dt = u ? (p.t - u.t) / 1000 : 0;
+      if (u && dt <= 0) return false;
+      const buco = !u || dt > PAUSA;
+      if (u && !buco && !p.salto && metri(u, p) / dt > VMAX && ++this.scarti < 4) return false;
+      const salto = buco || !!p.salto || this.scarti >= 4;
+      this.scarti = 0;
+      if (salto) this.ancora = p;
+      const d = metri(this.ancora, p), fermo = d < Math.max(5, Math.min(p.acc, 25) * 0.7);
+      const v = salto ? 0 : p.vel ?? (fermo ? 0 : d / ((p.t - this.ancora.t) / 1000));
+      // Vale il minore di due letture di fila: una sola lettura impazzita non fa record.
+      if (!salto && p.acc <= 20 && v <= VMAX) this.vmax = Math.max(this.vmax, Math.min(v, this.vel));
+      this.vel = Math.min(v, VMAX);
+      this._quota(p, salto);
+      this.pista = vicina(this.piste, p);
+      if (!fermo) {
+        this.dist += d; this.moto += (p.t - this.ancora.t) / 1000;
+        if (this.fase === 'giu') {
+          this.corrente.dist += d;
+          if (this.pista) { const m = this.corrente.piste, k = this.pista.n || 'Pista senza nome'; m[k] = (m[k] || 0) + d; }
+        }
+        this.ancora = p;
+      }
+      const s = this.punti[this.punti.length - 1];
+      if (!s || salto || !fermo || p.t - s.t > 10000) this.punti.push({ ...p, salto: salto && !!s });
+      this.ultimo = p;
+      return true;
+    }
+    _quota(p, salto) {
+      if (p.alt == null) return;
+      const q = this.quota = this.quota == null || salto ? p.alt : this.quota + 0.3 * (p.alt - this.quota);
+      this.qmax = Math.max(this.qmax ?? q, q); this.qmin = Math.min(this.qmin ?? q, q);
+      if (salto) { this._chiudi(); this.fase = null; this.hi = this.lo = q; this.tHi = p.t; this.dHi = this.dist; return; }
+      if (q >= this.hi) { this.hi = q; if (this.fase !== 'giu') { this.tHi = p.t; this.dHi = this.dist; } }
+      if (q <= this.lo) { this.lo = q; if (this.fase === 'giu') { this.corrente.disl = this.corrente.da - q; this.corrente.t1 = p.t; } }
+      if (this.fase !== 'giu' && this.hi - q >= SOGLIA) {
+        this.fase = 'giu'; this.lo = q;
+        this.corrente = { t0: this.tHi, t1: p.t, da: this.hi, disl: this.hi - q, dist: this.dist - this.dHi, piste: {} };
+      } else if (this.fase !== 'su' && q - this.lo >= SOGLIA) {
+        this._chiudi(); this.fase = 'su'; this.hi = q; this.tHi = p.t; this.dHi = this.dist;
+      }
+    }
+    _chiudi() { if (this.corrente) this.discese.push(this.corrente); this.corrente = null; }
+    riepilogo() {
+      const disc = this.corrente ? [...this.discese, this.corrente] : this.discese;
+      const piste = {};
+      for (const x of disc) for (const [k, m] of Object.entries(x.piste)) if (m >= MIN_PISTA) piste[k] = (piste[k] || 0) + 1;
+      const a = this.punti[0], b = this.ultimo;
+      return {
+        dist: this.dist, vmax: this.vmax, qmax: this.qmax, qmin: this.qmin, moto: this.moto,
+        durata: a ? (b.t - a.t) / 1000 : 0, discese: disc.length,
+        dislivello: disc.reduce((s, x) => s + x.disl, 0), distScesa: disc.reduce((s, x) => s + x.dist, 0), piste,
+      };
+    }
+    static daPunti(punti, piste) { const t = new Tracciatore(piste); for (const p of punti) t.aggiungi(p); return t; }
+  }
+
+  const xml = s => String(s).replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]));
+  const gpx = (nome, punti) => {
+    const seg = [[]];
+    for (const p of punti) { if (p.salto) seg.push([]); seg[seg.length - 1].push(p); }
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="skiAtlas" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${xml(nome)}</name>` +
+      seg.map(s => '<trkseg>' + s.map(p => `<trkpt lat="${p.lat}" lon="${p.lon}">${p.alt == null ? '' : `<ele>${p.alt.toFixed(1)}</ele>`}<time>${new Date(p.t).toISOString()}</time></trkpt>`).join('') + '</trkseg>').join('') +
+      '</trk></gpx>';
+  };
+
+  // f: { testo, partenza: 'milano'|'bergamo'|'', servizio: bool, tetto: number|null, ordine: 'prezzo'|'distanza'|'km' }
+  const filtra = (loc, servizi, f, citta) => {
+    const t = (f.testo || '').trim().toLowerCase();
+    const out = loc.filter(l => {
+      if (t && !`${l.nome} ${l.zona}`.toLowerCase().includes(t)) return false;
+      if (f.tetto && !(l.prezzo && l.prezzo[1] <= f.tetto)) return false;
+      if (f.servizio && !servizi.some(s => s.per.includes(l.id) && (!f.partenza || s.da.includes(f.partenza)))) return false;
+      return true;
+    });
+    const base = citta[f.partenza || 'bergamo'];
+    const chiave = { prezzo: l => l.prezzo ? l.prezzo[1] : Infinity, distanza: l => metri(base, l), km: l => -(l.km || 0) }[f.ordine || 'distanza'];
+    return out.sort((a, b) => { const x = chiave(a), y = chiave(b); return x === y ? 0 : x < y ? -1 : 1; });
+  };
+
+  globalThis.LOGICA = { metri, metriDaLinea, vicina, Tracciatore, gpx, filtra };
+})();

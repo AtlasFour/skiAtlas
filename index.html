@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12384a">
+<meta name="description" content="Dove sciare da Bergamo e Milano: skipass, bus e treni, piste sulla mappa e tracciatore GPS.">
+<title>skiAtlas</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icona-192.png">
+<link rel="stylesheet" href="lib/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <section id="v-dove" class="vista">
+    <header><h1>Dove andiamo a sciare?</h1></header>
+    <form id="filtri" onsubmit="return false">
+      <input id="f-testo" type="search" placeholder="Cerca località o valle" aria-label="Cerca località o valle">
+      <div class="riga">
+        <label>Parto da <select id="f-partenza"><option value="bergamo">Bergamo</option><option value="milano">Milano</option></select></label>
+        <label>Skipass <select id="f-tetto"><option value="">qualsiasi</option><option value="40">fino a 40 €</option><option value="50">fino a 50 €</option><option value="60">fino a 60 €</option><option value="70">fino a 70 €</option></select></label>
+        <label>Ordina <select id="f-ordine"><option value="distanza">più vicine</option><option value="prezzo">meno care</option><option value="km">più piste</option></select></label>
+      </div>
+      <label class="spunta"><input id="f-servizio" type="checkbox"> Solo con bus o treno</label>
+    </form>
+    <p id="conta" class="piccolo" aria-live="polite"></p>
+    <ul id="lista"></ul>
+    <p class="piccolo" id="nota-dati"></p>
+  </section>
+
+  <section id="v-mappa" class="vista" hidden>
+    <div id="mappa"></div>
+    <div id="barra">
+      <button id="b-traccia" class="primario">Inizia la giornata</button>
+      <div id="live" hidden>
+        <div class="grande"><b id="l-vel">0</b><span>km/h</span></div>
+        <dl>
+          <div><dt>Quota</dt><dd><button id="l-quota" title="Correggi la quota">–</button></dd></div>
+          <div><dt>Discese</dt><dd id="l-disc">0</dd></div>
+          <div><dt>Dislivello</dt><dd id="l-disl">0 m</dd></div>
+          <div><dt>Distanza</dt><dd id="l-dist">0 km</dd></div>
+          <div><dt>Massima</dt><dd id="l-max">0 km/h</dd></div>
+        </dl>
+        <p id="l-pista" aria-live="polite"></p>
+        <div class="riga"><button id="b-tasca">Metti in tasca</button><button id="b-fine" class="rosso">Termina</button></div>
+      </div>
+      <p id="avviso" role="status"></p>
+    </div>
+    <button id="b-dove" aria-label="Centra sulla mia posizione">◎</button>
+  </section>
+
+  <section id="v-giornate" class="vista" hidden>
+    <header><h1>Le mie giornate</h1></header>
+    <div id="giornate"></div>
+  </section>
+</main>
+
+<nav>
+  <button data-v="dove" aria-current="page"><svg viewBox="0 0 24 24"><path d="M2 20 9 7l4 7 3-4 6 10z"/></svg>Dove</button>
+  <button data-v="mappa"><svg viewBox="0 0 24 24"><path d="m3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg>Mappa</button>
+  <button data-v="giornate"><svg viewBox="0 0 24 24"><path d="M3 20h18M4 16l5-6 4 3 7-9"/></svg>Giornate</button>
+</nav>
+
+<dialog id="scheda"><div id="scheda-c"></div></dialog>
+<div id="tasca" hidden>
+  <b id="t-ora"></b><p>Sto registrando.<br>Lascia lo schermo acceso così.</p><p id="t-riga"></p>
+  <button id="b-sblocca">Tieni premuto per sbloccare</button>
+</div>
+
+<script src="lib/leaflet.js"></script>
+<script src="logica.js"></script>
+<script src="dati.js"></script>
+<script src="zone.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
