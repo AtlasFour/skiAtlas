@@ -24,6 +24,8 @@
     if (ora.v === v && (ora.s || null) === s) return mostra(ora);
     const st = { v, s, n: ora.n + 1 };
     if (!ora.s) scorri[ora.v] = scrollY;
+    // Dell'inquadratura si tiene nota: tornando indietro la mappa riappare com'era.
+    if (ora.v === 'mappa' && mappa) { const c = mappa.getCenter(); history.replaceState({ ...ora, m: { c: [c.lat, c.lng], z: mappa.getZoom(), segui } }, ''); }
     history.pushState(st, ''); mostra(st);
   };
   const mostra = ({ v, s }) => {
@@ -39,7 +41,7 @@
   };
   history.scrollRestoration = 'manual';
   history.replaceState(history.state?.v ? history.state : { v: 'dove', s: null, n: 0 }, '');
-  addEventListener('popstate', e => { if (!e.state) return; if (!$('scheda').open) scorri[vista] = scrollY; mostra(e.state); });
+  addEventListener('popstate', e => { if (!e.state) return; if (!$('scheda').open) scorri[vista] = scrollY; mostra(e.state); const m = e.state.m; if (m && e.state.v === 'mappa') { segui = m.segui; mappa.setView(m.c, m.z, { animate: false }); } });
   // La chiama l'app Android: false quando non c'è più niente a cui tornare.
   globalThis.skiIndietro = () => { if (!(history.state?.n > 0)) return false; history.back(); return true; };
   document.querySelector('nav').onclick = e => { const b = e.target.closest('button'); if (b) vai(b.dataset.v); };
@@ -142,7 +144,8 @@
     scia = L.layerGroup().addTo(mappa);
     mappa.on('dragstart', () => { segui = false; });
     // A zoom alto le etichette dei prezzi coprirebbero le piste.
-    mappa.on('zoomend', () => { mappa.getPane('markerPane').style.display = mappa.getZoom() >= 13 ? 'none' : ''; });
+    const zoom = () => { const z = mappa.getZoom(); mappa.getPane('markerPane').style.display = z >= 13 ? 'none' : ''; $('b-tutte').hidden = z < 10; };
+    mappa.on('zoomend', zoom); zoom();
   };
   const caricaPiste = async id => { const r = await fetch(`piste/${id}.json`); if (!r.ok) throw new Error('piste'); return r.json(); };
   const mostraPiste = async (id, centra) => {
@@ -166,6 +169,7 @@
     io.setLatLng(ll); cerchio.setLatLng(ll).setRadius(p.acc); io.bringToFront();
     if (segui && vista === 'mappa') mappa.setView(ll, Math.max(mappa.getZoom(), 15), { animate: false });
   };
+  $('b-tutte').onclick = () => { segui = false; mappa.fitBounds(L.latLngBounds(LOCALITA.map(l => [l.lat, l.lon])), { padding: [20, 20] }); };
   $('b-dove').onclick = () => {
     segui = true;
     if (attiva?.tr.ultimo) return mostraIo(attiva.tr.ultimo);

@@ -47,6 +47,13 @@ const davanti = () => /mResumedActivity|topResumedActivity/.test(sh('dumpsys act
 await js(`document.querySelector('nav [data-v=gite]').click()`); await dormi(1000); foto('1-gite');
 await js(`document.querySelector('.gita button[data-id]').click()`); await finche('scheda', async () => await dove() === 'v-gite+scheda'); await dormi(1000); foto('1-scheda');
 for (const atteso of ['v-gite', 'v-dove']) { sh('input keyevent KEYCODE_BACK'); await finche('indietro fino a ' + atteso, async () => await dove() === atteso, 10); assert(davanti(), 'app uscita troppo presto'); }
+// Dalle piste di una località, indietro riporta alla mappa com'era.
+await js(`document.querySelector('nav [data-v=mappa]').click()`); await dormi(1500); assert(await js(`document.getElementById('b-tutte').hidden`));
+await js(`document.querySelector('.segna[title^=Aprica]').click()`); await dormi(500); await js(`document.querySelector('#scheda [data-a=piste]').click()`);
+await finche('piste', () => js(`!document.getElementById('b-tutte').hidden`), 15); foto('1-piste');
+for (const atteso of ['v-mappa+scheda', 'v-mappa']) { sh('input keyevent KEYCODE_BACK'); await finche('indietro fino a ' + atteso, async () => await dove() === atteso, 10); }
+assert(await js(`document.getElementById('b-tutte').hidden`), 'la mappa non è tornata com\'era');
+sh('input keyevent KEYCODE_BACK'); await finche('elenco', async () => await dove() === 'v-dove', 10);
 const pid = sh(`pidof ${PKG}`).trim();
 sh('input keyevent KEYCODE_BACK'); await finche('secondo piano', () => !davanti(), 10); assert.equal(sh(`pidof ${PKG}`).trim(), pid);
 sh(`am start -W -n ${PKG}/.MainActivity`); await finche('ritorno', async () => davanti() && await dove() === 'v-dove'); console.log('tasto indietro: ok');
