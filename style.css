@@ -9,7 +9,7 @@ button { min-height: 44px; border: 1px solid var(--riga); border-radius: 8px; ba
 .rosso { border-color: var(--accento); color: #b03314; }
 a { color: #0d638e; }
 .piccolo { color: var(--tenue); font-size: 14px; }
-.vista { max-width: 720px; margin: auto; padding: 16px 16px calc(var(--menu) + 16px); }
+.vista { max-width: 720px; margin: auto; padding: calc(16px + env(safe-area-inset-top)) 16px calc(var(--menu) + 16px); }
 h1 { font-size: 26px; line-height: 1.15; margin: 8px 0 16px; text-wrap: balance; }
 h2 { font-size: 22px; line-height: 1.2; margin: 0; } h3 { font-size: 16px; margin: 24px 0 8px; }
 .riga { display: flex; gap: 8px; flex-wrap: wrap; } .riga > * { flex: 1 1 0; min-width: 96px; }
@@ -28,7 +28,7 @@ nav :focus-visible { outline-offset: -4px; outline-color: #fff; }
 #mappa { flex: 1; min-height: 0; z-index: 0; }
 #barra { background: var(--carta); padding: 12px 16px; border-top: 1px solid var(--riga); } #barra > .primario { width: 100%; }
 #avviso { margin: 8px 0 0; font-size: 14px; } #avviso:empty { display: none; }
-#b-dove { position: absolute; top: 12px; right: 12px; width: 46px; padding: 0; font-size: 24px; line-height: 1; z-index: 500; }
+#b-dove { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 12px; width: 46px; padding: 0; font-size: 24px; line-height: 1; z-index: 500; }
 #live { display: grid; grid-template-columns: auto 1fr; gap: 4px 20px; align-items: center; }
 .grande { text-align: center; } .grande b { display: block; min-width: 2ch; font-size: 60px; line-height: 1; font-variant-numeric: tabular-nums; }
 dl { margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } dt { font-size: 12px; color: var(--tenue); } dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }

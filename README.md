@@ -12,7 +12,7 @@ Web app per telefono: dove andare a sciare partendo da Bergamo o Milano, quanto 
 
 ## Limiti
 
-- Una web app riceve il GPS **solo con lo schermo acceso**. "Metti in tasca" mostra uno schermo nero che ignora i tocchi: consuma meno, ma la batteria va comunque tenuta d'occhio.
+- La versione web riceve il GPS **solo con lo schermo acceso**; l'app Android registra anche a schermo spento. Nella versione web "Metti in tasca" mostra uno schermo nero che ignora i tocchi: consuma meno, ma la batteria va comunque tenuta d'occhio.
 - La quota del GPS può sbagliare di decine di metri. Toccandola durante la registrazione si corregge con quella letta sul cartello dell'impianto.
 - Non dice quali piste sono aperte: vale sempre il bollettino della stazione.
 - Prezzi e servizi sono scritti a mano in `dati.js`, con la fonte: vanno ricontrollati.
@@ -25,6 +25,18 @@ node tests/logica.test.js
 ```
 
 La posizione funziona solo su `localhost` o su un sito `https`. Per aggiornare le piste vedi `strumenti/scarica-piste.mjs`, che genera `piste/` e `zone.js`.
+
+## App Android
+
+Stessa interfaccia, dentro [Capacitor](https://capacitorjs.com). In più, `RegistratoreService.java` registra GPS e barometro su file con lo schermo spento; `app.js` rilegge il file quando si riapre l'app.
+
+```bash
+npm ci && npm run android                 # Node 24
+cd android && ./gradlew assembleDebug     # JDK 21 e SDK Android
+```
+
+- `strumenti/prova-android.mjs` verifica su un emulatore la registrazione a schermo spento; GitHub la esegue a ogni push.
+- A ogni push su `main` GitHub pubblica l'APK tra le Release, se nei segreti del repository ci sono `SKIATLAS_KEYSTORE_BASE64` e `SKIATLAS_PASSWORD`. La chiave va conservata: con una diversa, Android rifiuta gli aggiornamenti.
 
 ## Dati
 

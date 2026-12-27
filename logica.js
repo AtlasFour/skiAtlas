@@ -22,7 +22,12 @@
   };
   const vicina = (linee, p, max = 40) => {
     let best = null, d = max;
-    for (const x of linee || []) { const m = metriDaLinea(x.c, p); if (m < d) { d = m; best = x; } }
+    for (const x of linee || []) {
+      // Prima un controllo grezzo sul rettangolo: rileggendo ore di punti fa molta differenza.
+      const r = x.r ||= [Math.min(...x.c.map(q => q[0])), Math.max(...x.c.map(q => q[0])), Math.min(...x.c.map(q => q[1])), Math.max(...x.c.map(q => q[1]))];
+      if (p.lat < r[0] - .001 || p.lat > r[1] + .001 || p.lon < r[2] - .001 || p.lon > r[3] + .001) continue;
+      const m = metriDaLinea(x.c, p); if (m < d) { d = m; best = x; }
+    }
     return best;
   };
 
@@ -96,6 +101,23 @@
     static daPunti(punti, piste) { const t = new Tracciatore(piste); for (const p of punti) t.aggiungi(p); return t; }
   }
 
+  // Righe scritte dal registratore Android: t,lat,lon,quota,precisione,velocità,barometro,mare
+  const daCsv = testo => testo.split('\n').filter(Boolean).map(r => {
+    const [t, lat, lon, alt, acc, vel, bar, mare] = r.split(',').map(x => x === '' ? null : +x);
+    return { t, lat, lon, alt: alt == null ? null : mare ? alt : alt - 50, acc, vel, bar };
+  });
+
+  // Il barometro è preciso nei dislivelli ma non sa la quota assoluta; il GPS il contrario.
+  // Lo scarto tra i due è una media lunga (15 minuti), che segue anche i cambi di tempo.
+  class Fusore {
+    constructor() { this.n = 0; this.scarto = 0; }
+    quota(p) {
+      if (p.bar == null) return p.alt;
+      if (p.alt != null && p.acc <= 60) this.scarto += (p.alt - p.bar - this.scarto) / Math.min(++this.n, 900);
+      return this.n ? p.bar + this.scarto : null;
+    }
+  }
+
   const xml = s => String(s).replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]));
   const gpx = (nome, punti) => {
     const seg = [[]];
@@ -119,5 +141,5 @@
     return out.sort((a, b) => { const x = chiave(a), y = chiave(b); return x === y ? 0 : x < y ? -1 : 1; });
   };
 
-  globalThis.LOGICA = { metri, metriDaLinea, vicina, Tracciatore, gpx, filtra };
+  globalThis.LOGICA = { metri, metriDaLinea, vicina, daCsv, Fusore, Tracciatore, gpx, filtra };
 })();

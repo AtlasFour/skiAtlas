@@ -1,0 +1,16 @@
+{
+  "name": "skiatlas",
+  "private": true,
+  "scripts": {
+    "test": "node tests/logica.test.js",
+    "www": "node strumenti/prepara-www.mjs",
+    "android": "npm run www && cap sync android"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.1"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1"
+  }
+}

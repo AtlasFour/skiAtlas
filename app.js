@@ -1,5 +1,5 @@
 (() => {
-  const { metri, Tracciatore, gpx, filtra } = LOGICA, { LOCALITA, SERVIZI, CITTA, AGGIORNATI } = DATI;
+  const { metri, Tracciatore, Fusore, daCsv, gpx, filtra } = LOGICA, { LOCALITA, SERVIZI, CITTA, AGGIORNATI } = DATI;
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]));
   const url = u => /^https?:\/\//.test(u || '') ? esc(u) : '#';
@@ -8,6 +8,10 @@
   for (const l of LOCALITA) Object.assign(l, globalThis.ZONE?.[l.id]);
   const prezzo = l => !l.prezzo ? 'prezzo da verificare' : l.prezzo[0] === l.prezzo[1] ? `${num(l.prezzo[0], 1)} €` : `${num(l.prezzo[0], 1)}–${num(l.prezzo[1], 1)} €`;
   const link = (u, t) => `<a href="${url(u)}" target="_blank" rel="noopener">${t}</a>`;
+
+  // Nell'app Android registra un servizio nativo, anche a schermo spento; nel browser il GPS del browser.
+  const NATIVA = !!globalThis.Capacitor?.isNativePlatform?.();
+  const nativo = (metodo, dati = {}) => Capacitor.nativePromise('Registratore', metodo, dati);
 
   // ---- Viste
   let mappa, vista = 'dove';
@@ -133,8 +137,8 @@
   const correzione = () => localStorage.quota != null ? +localStorage.quota : /Android/.test(navigator.userAgent) ? -50 : 0;
   const punto = g => { const c = g.coords; return { t: g.timestamp, lat: c.latitude, lon: c.longitude, alt: c.altitude == null ? null : c.altitude + correzione(), acc: c.accuracy, vel: c.speed != null && c.speed >= 0 ? c.speed : null }; };
   const errGps = e => avviso(e.code === 1 ? 'Permesso di posizione negato: attivalo nelle impostazioni del browser per questo sito.' : 'Segnale GPS assente: resta all\'aperto, riprovo da solo.');
-  const tieniAcceso = async () => { try { if (attiva && document.visibilityState === 'visible') blocco = await navigator.wakeLock.request('screen'); } catch { avviso('Il telefono non mi lascia tenere acceso lo schermo: disattiva il blocco automatico.'); } };
-  document.addEventListener('visibilitychange', () => { if (!attiva) return; document.visibilityState === 'visible' ? tieniAcceso() : salva(); });
+  const tieniAcceso = async () => { if (NATIVA) return; try { if (attiva && document.visibilityState === 'visible') blocco = await navigator.wakeLock.request('screen'); } catch { avviso('Il telefono non mi lascia tenere acceso lo schermo: disattiva il blocco automatico.'); } };
+  document.addEventListener('visibilitychange', () => { if (!attiva) return; if (document.visibilityState !== 'visible') return salva(); tieniAcceso(); if (NATIVA) giro(); });
   addEventListener('pagehide', () => { if (attiva) salva(); });
 
   const salva = () => {
@@ -144,21 +148,30 @@
     return op('blocchi', 'readwrite', s => { s.put({ id: a.id, n: da, punti }); }).catch(() => { a.salvati = da; avviso('Non riesco a salvare: memoria del telefono piena?'); });
   };
   const disegnaScia = (tr, dal = 0) => {
+    // Un solo ridisegno per tratto: punto per punto, dopo ore in tasca, costerebbe secondi.
+    let nuovi = [];
+    const posa = () => {
+      if (!nuovi.length) return;
+      if (tr.linea) tr.linea.setLatLngs([...tr.linea.getLatLngs(), ...nuovi]);
+      else tr.linea = L.polyline(nuovi, { color: '#c0128f', weight: 4 }).addTo(scia);
+      nuovi = [];
+    };
     for (let i = Math.max(1, dal); i < tr.punti.length; i++) {
       const p = tr.punti[i], q = tr.punti[i - 1];
-      if (p.salto) { tr.linea = null; continue; }
-      if (!tr.linea) tr.linea = L.polyline([[q.lat, q.lon]], { color: '#c0128f', weight: 4 }).addTo(scia);
-      tr.linea.addLatLng([p.lat, p.lon]);
+      if (p.salto) { posa(); tr.linea = null; continue; }
+      if (!tr.linea && !nuovi.length) nuovi.push([q.lat, q.lon]);
+      nuovi.push([p.lat, p.lon]);
     }
+    posa();
   };
-  const trovaZona = async p => {
+  const trovaZona = async (p, a = attiva) => {
     const l = LOCALITA.map(l => [metri(l, p), l]).sort((a, b) => a[0] - b[0])[0];
     if (l[0] > l[1].raggio + 4000) return;
-    attiva.luogo = l[1].nome; attiva.zona = l[1].id;
-    const a = attiva; await op('giornate', 'readwrite', s => { s.put(riga(a)); });
+    a.luogo = l[1].nome; a.zona = l[1].id;
+    await op('giornate', 'readwrite', s => { s.put(riga(a)); });
     a.tr.piste = await mostraPiste(l[1].id);
   };
-  const riga = (a, fine = null) => ({ id: a.id, luogo: a.luogo, zona: a.zona, fine, riepilogo: a.tr.riepilogo() });
+  const riga = (a, fine = null) => ({ id: a.id, luogo: a.luogo, zona: a.zona, corr: a.corr || 0, fine, riepilogo: a.tr.riepilogo() });
   const suPosizione = g => {
     const a = attiva, p = punto(g); if (!a) return;
     const prima = a.tr.punti.length;
@@ -167,6 +180,33 @@
     mostraIo(p); disegnaScia(a.tr, prima); numeri();
     if (a.tr.punti.length - a.salvati >= 5) salva();
   };
+  // Rilegge dal file del registratore i punti arrivati dopo l'ultima volta (anche ore, se il telefono era in tasca).
+  const leggiNativi = async a => {
+    const nuovi = [];
+    for (;;) {
+      const r = await nativo('leggi', { id: String(a.id), pos: a.pos || 0 });
+      if (r.errore) avviso(r.errore);
+      if (!r.righe) break;
+      a.pos = r.pos; a.fusore ||= new Fusore();
+      for (const p of daCsv(r.righe)) { const q = a.fusore.quota(p); nuovi.push({ t: p.t, lat: p.lat, lon: p.lon, alt: q == null ? null : q + (a.corr || 0), acc: p.acc, vel: p.vel }); }
+    }
+    return nuovi;
+  };
+  const accoda = async a => {
+    const nuovi = await leggiNativi(a), prima = a.tr.punti.length;
+    let ok = false;
+    for (const p of nuovi) {
+      if (!a.zona && !a.cercata && p.acc <= 60) { a.cercata = true; await trovaZona(p, a).catch(() => {}); }
+      ok = a.tr.aggiungi(p) || ok;
+    }
+    if (!ok) { const u = nuovi.at(-1); if (u?.acc > 60) avviso(`Segnale debole (±${num(u.acc)} m): aspetto che migliori.`); return; }
+    if (a !== attiva) return;
+    avviso(''); disegnaScia(a.tr, prima); mostraIo(a.tr.ultimo); numeri();
+    if (a.tr.punti.length - a.salvati >= 5) await salva();
+  };
+  let inGiro = null;
+  const giro = () => inGiro ||= (async () => { if (attiva) await accoda(attiva); })().catch(e => avviso(e.message)).finally(() => { inGiro = null; });
+
   const numeri = () => {
     const t = attiva.tr, r = t.riepilogo();
     $('l-vel').textContent = kmh(t.vel); $('l-max').textContent = kmh(r.vmax) + ' km/h';
@@ -176,12 +216,12 @@
     $('t-riga').textContent = `${r.discese} discese · ${num(r.dislivello)} m · max ${kmh(r.vmax)} km/h`;
   };
   const avvia = async ripresa => {
-    if (!navigator.geolocation) return avviso('Questo browser non dà la posizione.');
+    if (!NATIVA && !navigator.geolocation) return avviso('Questo browser non dà la posizione.');
     creaMappa(); scia.clearLayers(); primaPos = null; segui = true;
     if (ripresa) {
       const punti = await puntiDi(ripresa.id); let piste = [];
       if (ripresa.zona) piste = await mostraPiste(ripresa.zona);
-      attiva = { id: ripresa.id, luogo: ripresa.luogo, zona: ripresa.zona, tr: Tracciatore.daPunti(punti, piste) };
+      attiva = { id: ripresa.id, luogo: ripresa.luogo, zona: ripresa.zona, corr: ripresa.corr, tr: Tracciatore.daPunti(punti, piste) };
       attiva.salvati = attiva.tr.punti.length;
       // I blocchi nuovi partono dal numero di punti già in archivio, così non sovrascrivono i vecchi.
       if (attiva.salvati !== punti.length) { attiva.tr.punti = punti; attiva.salvati = punti.length; }
@@ -193,14 +233,26 @@
     }
     $('b-traccia').hidden = true; $('live').hidden = false; numeri(); mappa.invalidateSize();
     avviso('Cerco il segnale GPS…'); tieniAcceso();
+    if (NATIVA) {
+      const a = attiva;
+      try { await nativo('avvia', { id: String(a.id) }); }
+      catch (e) { attiva = null; if (a.tr.punti.length < 2) await cancella(a.id); $('b-traccia').hidden = false; $('live').hidden = true; return avviso(e.message); }
+      $('l-spegni').hidden = false; await giro();
+      a.watch = setInterval(() => { if (document.visibilityState === 'visible') giro(); }, 1000);
+      return;
+    }
     attiva.watch = navigator.geolocation.watchPosition(suPosizione, errGps, { enableHighAccuracy: true, maximumAge: 0 });
   };
   $('b-traccia').onclick = () => avvia();
   $('b-fine').onclick = async () => {
     if (!confirm('Terminare la giornata?')) return;
-    const a = attiva; navigator.geolocation.clearWatch(a.watch); await salva(); attiva = null; blocco?.release(); blocco = null;
+    const a = attiva;
+    if (NATIVA) { clearInterval(a.watch); await inGiro; await nativo('ferma'); await new Promise(r => setTimeout(r, 300)); await giro(); $('l-spegni').hidden = true; }
+    else navigator.geolocation.clearWatch(a.watch);
+    await salva();
+    if (a.salvati < a.tr.punti.length) return; attiva = null; blocco?.release(); blocco = null;
     if (a.tr.punti.length < 2) { await cancella(a.id); avviso('Nessun movimento registrato: giornata non salvata.'); }
-    else { await op('giornate', 'readwrite', s => { s.put(riga(a, Date.now())); }); avviso(''); }
+    else { await op('giornate', 'readwrite', s => { s.put(riga(a, Date.now())); }); if (NATIVA) await nativo('elimina', { id: String(a.id) }); avviso(''); }
     $('b-traccia').hidden = false; $('live').hidden = true;
     if (a.tr.punti.length >= 2) vai('giornate');
   };
@@ -209,11 +261,11 @@
     const v = parseFloat(prompt('Che quota leggi sul cartello dell\'impianto? (metri)', Math.round(q)));
     if (!(v > 0 && v < 5000)) return;
     // Sposta tutta la giornata: altrimenti la correzione sembrerebbe una salita o una discesa.
-    const d = v - q, t = attiva.tr; localStorage.quota = correzione() + d;
+    const d = v - q, t = attiva.tr; if (NATIVA) attiva.corr = (attiva.corr || 0) + d; else localStorage.quota = correzione() + d;
     for (const k of ['quota', 'qmax', 'qmin', 'hi', 'lo']) t[k] += d;
     if (t.corrente) t.corrente.da += d;
     for (const p of t.punti) if (p.alt != null) p.alt += d;
-    const id = attiva.id; op('blocchi', 'readwrite', s => { s.delete(intervallo(id)); s.put({ id, n: 0, punti: t.punti }); }); attiva.salvati = t.punti.length;
+    const id = attiva.id; op('giornate', 'readwrite', s => { s.put(riga(attiva)); }); op('blocchi', 'readwrite', s => { s.delete(intervallo(id)); s.put({ id, n: 0, punti: t.punti }); }); attiva.salvati = t.punti.length;
     numeri();
   };
 
@@ -226,7 +278,7 @@
   $('b-sblocca').oncontextmenu = e => e.preventDefault();
 
   // ---- Giornate
-  const cancella = async id => { await op('giornate', 'readwrite', s => { s.delete(id); }); await op('blocchi', 'readwrite', s => { s.delete(intervallo(id)); }); };
+  const cancella = async id => { await op('giornate', 'readwrite', s => { s.delete(id); }); await op('blocchi', 'readwrite', s => { s.delete(intervallo(id)); }); if (NATIVA) await nativo('elimina', { id: String(id) }).catch(() => {}); };
   const profilo = punti => {
     const q = punti.filter(p => p.alt != null); if (q.length < 2) return '';
     const passo = Math.ceil(q.length / 300), s = q.filter((_, i) => i % passo === 0), a = s.map(p => p.alt), min = Math.min(...a), max = Math.max(...a), t0 = s[0].t, dt = s.at(-1).t - t0 || 1;
@@ -250,8 +302,10 @@
     if (a === 'via') { if (confirm(`Eliminare la giornata a ${x.luogo}? Non si può recuperare.`)) { await cancella(id); mostraGiornate(); } return; }
     const punti = await puntiDi(id);
     if (a === 'gpx') {
+      const nome = `skiatlas-${new Date(id).toISOString().slice(0, 10)}.gpx`;
+      if (NATIVA) return nativo('condividi', { nome, testo: gpx(x.luogo, punti) }).catch(e => alert(e.message));
       const f = document.createElement('a'); f.href = URL.createObjectURL(new Blob([gpx(x.luogo, punti)], { type: 'application/gpx+xml' }));
-      f.download = `skiatlas-${new Date(id).toISOString().slice(0, 10)}.gpx`; f.click(); setTimeout(() => URL.revokeObjectURL(f.href), 10000);
+      f.download = nome; f.click(); setTimeout(() => URL.revokeObjectURL(f.href), 10000);
     } else {
       if (attiva) return alert('Termina prima la giornata in corso.');
       vai('mappa'); if (x.zona) await mostraPiste(x.zona);
@@ -259,15 +313,22 @@
     }
   };
 
+  if (NATIVA) $('b-tasca').hidden = true;
   elenco();
   // Se il telefono ha chiuso l'app a metà giornata, si riprende da dove si era.
   op('giornate', 'readonly', s => s.getAll()).then(async g => {
     const x = g.filter(x => !x.fine).pop(); if (!x) return;
+    if (NATIVA && (await nativo('stato')).attivo === String(x.id)) { vai('mappa'); return avvia(x); }
     if (Date.now() - x.id < 12 * 3600e3 && confirm(`Riprendere la giornata iniziata alle ${new Date(x.id).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}?`)) { vai('mappa'); return avvia(x); }
-    const punti = await puntiDi(x.id);
+    let punti = await puntiDi(x.id), piste = [];
+    try { if (x.zona) piste = (await caricaPiste(x.zona)).piste; } catch { /* senza rete: niente nomi delle piste */ }
+    const a = { ...x, salvati: punti.length, tr: Tracciatore.daPunti(punti, piste) };
+    if (NATIVA) await accoda(a);
+    punti = a.tr.punti;
     if (punti.length < 2) return cancella(x.id);
-    let piste = []; try { if (x.zona) piste = (await caricaPiste(x.zona)).piste; } catch { /* senza rete: niente nomi delle piste */ }
-    await op('giornate', 'readwrite', s => { s.put({ ...x, fine: punti.at(-1).t, riepilogo: Tracciatore.daPunti(punti, piste).riepilogo() }); });
+    await op('blocchi', 'readwrite', s => { s.delete(intervallo(x.id)); s.put({ id: x.id, n: 0, punti }); });
+    await op('giornate', 'readwrite', s => { s.put(riga(a, punti.at(-1).t)); });
+    if (NATIVA) await nativo('elimina', { id: String(x.id) });
   }).catch(() => {});
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

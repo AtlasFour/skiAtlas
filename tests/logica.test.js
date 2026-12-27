@@ -1,6 +1,6 @@
 const assert = require('assert'), fs = require('fs'), path = require('path');
 require('../logica.js'); require('../dati.js');
-const { metri, metriDaLinea, vicina, Tracciatore, gpx, filtra } = globalThis.LOGICA, D = globalThis.DATI;
+const { metri, metriDaLinea, vicina, daCsv, Fusore, Tracciatore, gpx, filtra } = globalThis.LOGICA, D = globalThis.DATI;
 const circa = (a, b, tol) => assert(Math.abs(a - b) <= tol, `${a} non è circa ${b}`);
 
 circa(metri({ lat: 45, lon: 10 }, { lat: 46, lon: 10 }), 111195, 50);
@@ -37,6 +37,15 @@ assert.strictEqual(r2.discese, 3); circa(r2.dislivello, r.dislivello, 40); circa
   circa(f.vmax, 10, 0.01); assert.strictEqual(p(5, 46.0005, 10, 200), false);
   const d = f.dist; p(400, 46.05, 10); assert.strictEqual(f.dist, d); assert(f.punti.at(-1).salto);
   const g = gpx('A & B', f.punti); assert.strictEqual(g.split('<trkseg>').length, 3); assert(g.includes('A &amp; B')); }
+
+// Barometro: con il GPS che balla di ±30 m, la quota fusa resta stabile e le discese si contano giuste.
+{ const f = new Fusore(), t = new Tracciatore(); let s = 0, vera = 0;
+  for (let g = 0; g < 4; g++) for (const [n, d] of [[400, 1], [200, -2], [300, 0]]) for (let i = 0; i < n; i++, s++) { vera += d;
+    const p = { t: s * 1000, lat: 46 + s * 3e-5, lon: 10, alt: 1500 + vera + caso() * 60, acc: 10, vel: 4, bar: 1420 + vera + caso() };
+    t.aggiungi({ ...p, alt: f.quota(p) }); }
+  const x = t.riepilogo(); assert.strictEqual(x.discese, 4); circa(x.dislivello, 1600, 50); circa(t.quota, 1500, 10); }
+assert.deepStrictEqual(daCsv('5,46.1,10.2,1550.0,8.0,,1400.5,0\n6,46.1,10.2,,8.0,3.20,,1\n'), [
+  { t: 5, lat: 46.1, lon: 10.2, alt: 1500, acc: 8, vel: null, bar: 1400.5 }, { t: 6, lat: 46.1, lon: 10.2, alt: null, acc: 8, vel: 3.2, bar: null }]);
 
 // Dati coerenti
 const ids = D.LOCALITA.map(l => l.id); assert.strictEqual(new Set(ids).size, ids.length);

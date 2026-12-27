@@ -1,0 +1,7 @@
+{
+  "appId": "io.github.atlasfour.skiatlas",
+  "appName": "skiAtlas",
+  "webDir": "www",
+  "backgroundColor": "#f3f6f7",
+  "plugins": { "SystemBars": { "style": "LIGHT", "initialViewportFitValueHint": "cover" } }
+}

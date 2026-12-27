@@ -1,0 +1,66 @@
+name: App Android
+on:
+  push:
+    branches: [main, 'claude/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prova:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: npm ci && npm test && npm run android
+      - run: ./gradlew assembleDebug lintDebug
+        working-directory: android
+      - name: Abilita la virtualizzazione
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Registra a schermo spento sull'emulatore
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7_pro
+          script: node strumenti/prova-android.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: schermate, path: '*-*.png', if-no-files-found: ignore }
+
+  # Pubblica l'APK firmato tra le Release; serve la chiave nei segreti del repository.
+  apk:
+    needs: prova
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      CHIAVE: ${{ secrets.SKIATLAS_KEYSTORE_BASE64 }}
+      SKIATLAS_PASSWORD: ${{ secrets.SKIATLAS_PASSWORD }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - if: env.CHIAVE == ''
+        run: echo "::warning::Manca il segreto SKIATLAS_KEYSTORE_BASE64, APK non pubblicato"
+      - if: env.CHIAVE != ''
+        uses: actions/checkout@v5
+      - if: env.CHIAVE != ''
+        uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - if: env.CHIAVE != ''
+        uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - if: env.CHIAVE != ''
+        run: |
+          echo "$CHIAVE" | base64 -d > "$RUNNER_TEMP/chiave.jks"
+          export SKIATLAS_KEYSTORE="$RUNNER_TEMP/chiave.jks"
+          npm ci && npm run android
+          (cd android && ./gradlew assembleRelease)
+          cp android/app/build/outputs/apk/release/app-release.apk skiAtlas.apk
+          gh release create "android-$GITHUB_RUN_NUMBER" skiAtlas.apk --title "skiAtlas per Android $GITHUB_RUN_NUMBER" --notes "Scarica skiAtlas.apk dal telefono e aprilo per installare o aggiornare."
